@@ -25,6 +25,9 @@ public final class SystemInfo {
     /** One line of the list: icon, label, value. `bar` (0..1) draws a usage bar, -1 = none. */
     public record Entry(String icon, String label, String value, double bar) { }
 
+    /** myShell's version, shown by `fetch`. */
+    public static final String VERSION = "0.4";
+
     public static String title() {
         return System.getProperty("user.name") + "@" + firstLine(Path.of("/etc/hostname"), "localhost");
     }
@@ -36,7 +39,9 @@ public final class SystemInfo {
         entries.add(new Entry("", "Uptime", uptime(), -1));                           //
         String packages = packages();
         if (packages != null) entries.add(new Entry("", "Packages", packages, -1)); //
-        entries.add(new Entry("", "Shell", "myShell · Java " + Runtime.version().feature(), -1)); //
+        entries.add(new Entry("", "Shell", "myShell " + VERSION + " · Java " + Runtime.version().feature(), -1)); //
+        String theme = env.getOrDefault("MYSHELL_THEME", "crypt").equals("terminal") ? "terminal colours" : Theme.NAME;
+        entries.add(new Entry("\uf53f", "Theme", theme, -1));                         // \uf53f = palette
         String wm = env.getOrDefault("XDG_CURRENT_DESKTOP", env.get("DESKTOP_SESSION"));
         if (wm != null) entries.add(new Entry("", "WM", wm, -1));                    //
         entries.add(new Entry("", "Terminal", terminal(env), -1));                    //

@@ -1,5 +1,7 @@
 package shell;
 
+import shell.look.Theme;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,18 +17,12 @@ import java.util.Map;
  * di = directory, ln = symbolic link, ex = executable, *.ext = files ending in .ext.
  * The numbers are ANSI codes: 01 = bold, 31 red, 32 green, 33 yellow, 34 blue, 35 magenta, 36 cyan.
  *
- * Changed from the usual ls colours: links are yellow instead of cyan, because cyan and blue (directories)
+ * By default the shell uses its own theme's list ({@link Theme#lsColors()}); with MYSHELL_THEME=terminal the
+ * system's list from `dircolors`, where links are made yellow instead of cyan, because cyan and blue (directories)
  * look almost the same in many themes. See {@link #OVERRIDES}.
  */
 public final class FileColors {
     private static final String RESET = "\033[0m";
-
-    /** Used when LS_COLORS isn't set and `dircolors` isn't installed — roughly what ls does by default. */
-    private static final String DEFAULTS = String.join(":",
-            "di=01;34", "ln=01;33", "ex=01;32", "or=01;31", "pi=33", "so=01;35",
-            "*.zip=01;31", "*.tar=01;31", "*.gz=01;31", "*.xz=01;31", "*.zst=01;31", "*.7z=01;31", "*.jar=01;31",
-            "*.png=01;35", "*.jpg=01;35", "*.jpeg=01;35", "*.gif=01;35", "*.svg=01;35", "*.webp=01;35",
-            "*.mp3=00;36", "*.flac=00;36", "*.wav=00;36", "*.mp4=01;35", "*.mkv=01;35");
 
     /** Our changes on top of the system's list (`dircolors`): link = bold yellow. */
     static final String OVERRIDES = "ln=01;33";
@@ -35,7 +31,7 @@ public final class FileColors {
     private final Map<String, String> codes = new HashMap<>();
 
     public FileColors(String lsColors) {
-        String spec = lsColors == null || lsColors.isBlank() ? DEFAULTS : lsColors;
+        String spec = lsColors == null || lsColors.isBlank() ? Theme.lsColors() : lsColors;
         for (String entry : spec.split(":")) {
             int eq = entry.indexOf('=');
             if (eq > 0) codes.put(entry.substring(0, eq), entry.substring(eq + 1));

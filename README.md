@@ -40,18 +40,30 @@ Install it as an app (a jar in `~/.local/share/myshell/` plus an entry in the ap
 
 **Editing**
 - history with ↑/↓, saved in `~/.myshell_history`
-- Tab completes commands and files; if several fit, the first Tab lists them and every further Tab picks the
-  next one (highlighted), Shift+Tab goes back
+- Tab completes commands and files; if several fit, they're listed under the line with the first one picked,
+  and every further Tab picks the next one (highlighted), Shift+Tab goes back. Long lists scroll. Enter keeps
+  the pick without running the line (so Tab can go on into a folder), any other key just keeps typing.
+  Upper and lower case don't matter: `cat read<Tab>` → `cat README.md`
+- **names are fixed on Enter**: a name that doesn't exist becomes the best-matching file or folder —
+  `cd pro` → `cd Propra-Gruppe-04`, `cd pro/cli` → `cd Propra-Gruppe-04/client`, `cat read` → `cat README.md`
+  (same name in other case, then starts with, then contains, then letters in order). `cd` and commands that only
+  open or read files run the fixed line right away; others (`rm`, `mv`, `mkdir`, `git`, …) only take a same-name or
+  starts-with match, show it and wait for Enter. Never touched: the subcommand of `git`/`docker`/`npm`/… (`git add`),
+  `echo`/`export`/`kill`/…, options, quoted words, `$VAR`, wildcards and `> file` targets
 - ←/→, Ctrl+←/→, Home/End, Delete, Ctrl+A/E (start/end), Ctrl+W/U/K (delete word/before/after), Ctrl+L (clear)
 
 **Look**
 - **prompt** on two lines: coloured pills for the folder, the git status (`+` staged, `!` changed, `?` new,
   `⇡⇣` ahead/behind) and the exit code after an error; on the right the duration of slow commands and the clock
-- **colours by file type**, like `ls --color`: folders blue, programs green, links yellow, archives red,
-  images magenta — in `ls` and in the Tab list. `ls` is `eza` with icons if it's installed
+- **its own colour theme, "Crypt"**: near-black with a red tint, bone-white text, neon-red accents — the
+  terminal's background, cursor and 16 colours are switched on start and given back on exit
+- **its own file colours** (truecolor, the same in every terminal): folders neon rose, programs green, links
+  teal, archives amber, images pink, media violet, code sand, config lilac — in `ls`, `eza`, `tree` and the
+  Tab list. `ls` is `eza` with icons if it's installed (`ll` adds git status, `lt` shows a tree)
 - **startup screen** like `fastfetch`: a skull in dark red neon that fades in, cracks, bursts apart and snaps
   back together — next to OS, kernel, uptime, packages, CPU, GPU, memory/disk/battery bars and more.
-  It adapts to the window: side by side when wide, the skull on top when narrow. `fetch` shows it again.
+  It adapts to the window: side by side when wide, the skull on top when narrow. `fetch` shows it again —
+  and so do `fastfetch` and `neofetch` (aliases; `/usr/bin/fastfetch` runs the real one).
 
 ## Configuration
 
@@ -62,6 +74,7 @@ alias gs='git status'
 export MYSHELL_PROMPT=modern       # modern (default) | starship | simple
 export MYSHELL_GREETING=animated   # animated (default) | static | off
 export MYSHELL_LOGO=~/pic.png      # any PNG/JPG (dark parts become transparent) | orange | none
+export MYSHELL_THEME=crypt         # crypt (default) | terminal (keep the terminal's and system's colours)
 export LS_COLORS="di=01;33"        # change the file colours (here: folders yellow)
 unalias ls                         # plain ls instead of eza
 ```
@@ -83,11 +96,13 @@ src/shell/
 ├── Terminal.java          raw mode (via stty) and Ctrl+C handling
 ├── LineEditor.java        keys, history, the Tab menu
 ├── Completer.java         what Tab can complete to
+├── Corrector.java         fixes names that don't exist on Enter (cd pro → cd Propra-Gruppe-04)
 ├── History.java           ~/.myshell_history
 ├── FileColors.java        colours by file type (LS_COLORS)
 ├── Io.java                where a builtin reads and writes (terminal, file or pipe)
 ├── look/                  the design
 │   ├── Style.java         truecolor codes, palette, gradients
+│   ├── Theme.java         the "Crypt" theme: terminal colours (OSC codes) and file colours
 │   ├── Prompt.java        the two-line prompt and git status
 │   ├── Greeting.java      the startup screen and its layout
 │   ├── Logo.java          what a logo provides: fade-in picture + animation frames
@@ -112,6 +127,6 @@ A few tricks worth knowing:
 - [ ] globbing: `ls *.java`
 - [ ] command substitution: `echo $(date)`
 - [ ] Ctrl+R: search the history
-- [ ] lines longer than the terminal width (the line editor assumes one line)
+- [x] lines longer than the terminal width
 - [ ] `if`, `for`, `while`, functions
 - [ ] Ctrl+Z / `bg` (needs process groups, which Java can't set directly)

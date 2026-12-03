@@ -3,6 +3,7 @@ package shell;
 import shell.builtins.Builtins;
 import shell.look.Greeting;
 import shell.look.Prompt;
+import shell.look.Theme;
 import shell.parse.Parser;
 import shell.parse.Step;
 import shell.parse.SyntaxError;
@@ -17,6 +18,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 /**
@@ -56,6 +58,7 @@ public final class Shell {
     private final Jobs jobs = new Jobs();
     private final History history = new History(Path.of(home, HISTORY_FILE));
     private final Executor executor = new Executor(this);
+    private final Corrector corrector = new Corrector(this);
     private FileColors fileColors;
 
     /** starship (the prompt Omarchy uses), if installed; otherwise the shell draws its own prompt. */
@@ -70,28 +73,32 @@ public final class Shell {
         env.put("PWD", currentDir.toString());
         env.put("SHELL", "myshell");
 
-        // Colours: LS_COLORS tells ls (and tree, eza, … and our Tab list) which colour each file type gets.
-        // Set it from `dircolors` if the parent didn't, so everything uses the same colours.
-        if (env.get("LS_COLORS") == null) {
-            String lsColors = FileColors.fromDircolors();
-            if (lsColors != null) env.put("LS_COLORS", lsColors);
-        }
+        // File colours: myShell's own theme (look/Theme.java) for ls, eza, tree, … and our Tab list.
+        // MYSHELL_THEME=terminal in ~/.myshellrc switches back to the system's colours (see applyTheme).
+        env.put("LS_COLORS", Theme.lsColors());
+        env.put("EZA_COLORS", Theme.ezaColors());
         fileColors = new FileColors(env.get("LS_COLORS"));
 
         // Default aliases (override them in ~/.myshellrc, or remove them with `unalias`).
         if (ExternalCommand.findInPath(this, "eza").isPresent()) {
-            // the same as in Omarchy's bash: eza = a modern ls with icons and git status
-            aliases.put("ls", "eza -lh --group-directories-first --icons=auto");
-            aliases.put("lsa", "eza -lha --group-directories-first --icons=auto");
-            aliases.put("lt", "eza --tree --level=2 --long --icons --git");
-            aliases.put("lta", "eza --tree --level=2 --long --icons --git -a");
+            // eza = a modern ls with icons; our layout: header line, no owner column, relative times
+            String eza = "eza --icons=auto --group-directories-first --header --no-user --time-style=relative";
+            aliases.put("ls", eza + " -l");
+            aliases.put("lsa", eza + " -la");
+            aliases.put("ll", eza + " -l --git");
+            aliases.put("lt", "eza --icons=auto --group-directories-first --tree --level=2");
+            aliases.put("lta", "eza --icons=auto --group-directories-first --tree --level=2 -a");
         } else {
             // --color=auto: colours only when the output goes to the terminal, not into a file or pipe
             aliases.put("ls", "ls --color=auto --group-directories-first");
             aliases.put("lsa", "ls -lAh --color=auto --group-directories-first");
+            aliases.put("ll", "ls -lh --color=auto --group-directories-first");
         }
         aliases.put("grep", "grep --color=auto");
         aliases.put("diff", "diff --color=auto");
+        // the system's fetch tools show the desktop's logo; in myShell they show our skull screen
+        aliases.put("fastfetch", "fetch");
+        aliases.put("neofetch", "fetch");
 
         starship = ExternalCommand.findInPath(this, "starship").orElse(null);
     }
@@ -118,6 +125,7 @@ public final class Shell {
         System.out.print("\033]0;myShell\007"); // window title
         Path rc = Path.of(home, RC_FILE);
         if (Files.isRegularFile(rc)) runScript(rc);
+        applyTheme();
 
         // the startup screen: MYSHELL_GREETING=off (none), static (no animation), anything else: animated
         String greeting = env.getOrDefault("MYSHELL_GREETING", "animated");
@@ -136,10 +144,62 @@ public final class Shell {
                 System.out.println("exit");
                 break;
             }
+            // names that don't exist → the best-matching file (`cd pro` → `cd Propra-Gruppe-04`)
+            Optional<Corrector.Correction> correction = corrector.correct(line);
+            if (correction.isPresent() && !confirm(correction.get())) {
+                history.add(line); // not run, but ↑ brings it back for editing
+                continue;
+            }
+            line = correction.map(Corrector.Correction::line).orElse(line);
             history.add(line);
             execute(line);
         }
         return result();
+    }
+
+    /**
+     * MYSHELL_THEME: "terminal" keeps the terminal's colours and the system's file colours (`dircolors`);
+     * anything else (default "crypt") paints the window in myShell's own colours until the shell exits.
+     */
+    private void applyTheme() {
+        if (env.getOrDefault("MYSHELL_THEME", "crypt").equals("terminal")) {
+            if (Theme.lsColors().equals(env.get("LS_COLORS"))) { // only if ~/.myshellrc didn't set its own
+                String system = FileColors.fromDircolors();
+                if (system != null) setVar("LS_COLORS", system); else unsetVar("LS_COLORS");
+            }
+            if (Theme.ezaColors().equals(env.get("EZA_COLORS"))) env.remove("EZA_COLORS");
+            return;
+        }
+        Theme.apply(System.out);
+        // also when the window is closed or the JVM stops some other way
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> Theme.restore(System.out)));
+    }
+
+    /**
+     * Shows the fixed line (→ cd Propra-Gruppe-04). For commands that change things (rm, mv, …) it also waits:
+     * Enter runs the fixed line, any other key cancels. Returns whether to run it.
+     */
+    private boolean confirm(Corrector.Correction correction) {
+        String arrow = "\033[38;2;138;111;115m→\033[0m ";
+        if (!correction.needsConfirmation()) {
+            System.out.println(arrow + correction.display());
+            return true;
+        }
+        System.out.print(arrow + correction.display() + "   \033[2mEnter = run, any other key = cancel\033[0m");
+        System.out.flush();
+        Terminal.enableRaw();
+        int key;
+        try {
+            key = System.in.read();
+            while (System.in.available() > 0) System.in.read(); // the rest of a special key like ↑ (ESC [ A)
+        } catch (IOException e) {
+            key = -1;
+        } finally {
+            Terminal.restore();
+        }
+        boolean run = key == '\r' || key == '\n';
+        System.out.println(run ? "" : "  \033[2mcancelled\033[0m");
+        return run;
     }
 
     /** `myshell -c "ls | wc -l"` */

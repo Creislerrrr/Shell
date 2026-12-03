@@ -7,7 +7,8 @@ import java.util.regex.Pattern;
  *
  * Modern terminals (foot, kitty, alacritty, …) understand "truecolor": any RGB colour, written as
  *     ESC [ 38;2;R;G;B m   (text colour)        ESC [ 48;2;R;G;B m   (background colour)
- * The palette is based on Catppuccin Mocha — soft pastel colours on a dark background.
+ * The accents are pastel colours (based on Catppuccin Mocha); the neutrals (TEXT … BASE) match myShell's
+ * own terminal theme, "Crypt" ({@link Theme}): bone-white text, red-tinted greys on near-black.
  */
 public final class Style {
     private Style() { }
@@ -17,8 +18,8 @@ public final class Style {
     // palette
     public static final int LAVENDER = 0xb4befe, MAUVE = 0xcba6f7, PINK = 0xf5c2e7, FLAMINGO = 0xf2cdcd,
             RED = 0xf38ba8, PEACH = 0xfab387, YELLOW = 0xf9e2af, GREEN = 0xa6e3a1, TEAL = 0x94e2d5,
-            SKY = 0x89dceb, BLUE = 0x89b4fa, TEXT = 0xcdd6f4, SUBTEXT = 0xa6adc8, OVERLAY = 0x6c7086,
-            SURFACE = 0x45475a, BASE = 0x1e1e2e, EMBER = 0xff2e63;
+            SKY = 0x89dceb, BLUE = 0x89b4fa, TEXT = 0xe8dfd3, SUBTEXT = 0xb9aea3, OVERLAY = 0x8a6f73,
+            SURFACE = 0x4a3438, BASE = 0x0c0809, EMBER = 0xff2e63;
 
     private static final Pattern ANSI = Pattern.compile("\033\\[[0-9;?]*[A-Za-z]|\033\\][^\007]*\007");
 

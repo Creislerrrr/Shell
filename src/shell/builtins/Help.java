@@ -28,10 +28,12 @@ public class Help implements Builtin {
                 Keys: ↑/↓ history, Tab completion (several: Tab again = next, Shift+Tab = previous),
                       Ctrl+A/E start/end, Ctrl+W/U delete word/line,
                       Ctrl+L clear, Ctrl+C cancel, Ctrl+D quit.
-                Colours: ls (eza), lsa, lt, grep and the Tab list colour files by type (LS_COLORS).
+                Names that don't exist are fixed on Enter: cd pro → cd Propra-Gruppe-04
+                  (rm, mv, git, … show the fixed line first and wait for Enter).
+                Colours: ls (eza), ll, lsa, lt, grep and the Tab list colour files by type (theme "Crypt", MYSHELL_THEME).
                 Startup file: ~/.myshellrc (aliases, and the look:
                   export MYSHELL_PROMPT=modern|starship|simple   export MYSHELL_GREETING=animated|static|off
-                  export MYSHELL_LOGO=picture.png|orange|none)""");
+                  export MYSHELL_LOGO=picture.png|orange|none    export MYSHELL_THEME=crypt|terminal)""");
         return 0;
     }
 
