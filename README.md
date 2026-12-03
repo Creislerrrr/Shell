@@ -40,6 +40,10 @@ Install it as an app (a jar in `~/.local/share/myshell/` plus an entry in the ap
 
 **Editing**
 - history with ↑/↓, saved in `~/.myshell_history`
+- **pasting** (Ctrl+Shift+V) only inserts the text, even several lines — nothing runs until you press Enter
+- **commands over several lines**: Enter with an open quote, or after a `\`, `|`, `&&` or `||` at the end, starts a
+  new line (marked `┆`) instead of running — e.g. a commit message with paragraphs. A line break between
+  commands works like `;`
 - Tab completes commands and files; if several fit, they're listed under the line with the first one picked,
   and every further Tab picks the next one (highlighted), Shift+Tab goes back. Long lists scroll. Enter keeps
   the pick without running the line (so Tab can go on into a folder), any other key just keeps typing.

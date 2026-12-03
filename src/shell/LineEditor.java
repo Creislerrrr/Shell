@@ -1,6 +1,7 @@
 package shell;
 
 import shell.look.Style;
+import shell.parse.Parser;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -63,11 +64,16 @@ class LineEditor {
     /** Shows the prompt and returns the typed line, or null for Ctrl+D (end of input). */
     String readLine(String prompt) {
         Terminal.enableRaw();
+        // "bracketed paste": the terminal wraps pasted text in ESC [200~ … ESC [201~, so a paste is only inserted —
+        // its line breaks and tabs don't act like Enter and Tab
+        out.print("\033[?2004h");
         try {
             return edit(prompt);
         } catch (IOException e) {
             return null;
         } finally {
+            out.print("\033[?2004l");
+            out.flush();
             Terminal.restore();
         }
     }
@@ -105,6 +111,11 @@ class LineEditor {
 
             switch (key) {
                 case '\r', '\n' -> { // Enter
+                    if (Parser.incomplete(buffer.toString())) { // open quote, \ or | at the end: a new line
+                        cursor = buffer.length();
+                        insert("\n");
+                        break;
+                    }
                     cursor = buffer.length(); // so the output starts below the whole line, also when it wrapped
                     redraw(); // without a menu: clears what's left of one under the line
                     out.print("\n");
@@ -170,6 +181,7 @@ class LineEditor {
                         case "[F", "OF", "[4~", "[8~" -> cursor = buffer.length();          // End
                         case "[3~" -> deleteAt(cursor);                                     // Delete
                         case "[Z" -> tab(-1);                                               // Shift+Tab
+                        case "[200~" -> insert(readPaste());                                // pasted text
                         default -> { } // a key we don't use
                     }
                 }
@@ -289,33 +301,58 @@ class LineEditor {
 
     // ---------------------------------------------------------------- terminal input/output
 
+    /** In front of the second, third, … line of a command with line breaks. */
+    private static final String CONTINUATION = "\033[38;2;90;64;68m┆\033[0m ";
+    private static final int CONTINUATION_WIDTH = 2;
+
     /**
-     * Draws the line again. A long line wraps onto several screen rows, so:
+     * Draws the line again. The text can take several screen rows: long lines wrap, and a command can contain
+     * line breaks (an open quote, a paste). So:
      *   1. up to the row the prompt starts on (the cursor is `cursorRow` rows below it), column 0
-     *   2. prompt + text, then clear everything below (old wrapped rows, an old menu)
-     *   3. the open menu's lines, if any
-     *   4. the cursor to its place: row and column follow from the number of columns before it
+     *   2. prompt + text, character by character, counting rows and columns; a line break continues on a new
+     *      row after a ┆
+     *   3. clear everything below (old rows, an old menu), then the open menu's lines, if any
+     *   4. the cursor back to where its character was drawn
      */
     private void redraw() {
         int width = Math.max(1, Terminal.width());
         StringBuilder screen = new StringBuilder();
         if (cursorRow > 0) screen.append("\033[").append(cursorRow).append('A');
-        screen.append('\r').append(prompt).append(buffer);
+        screen.append('\r').append(prompt);
 
-        int promptWidth = Style.width(prompt);
-        int total = promptWidth + buffer.codePointCount(0, buffer.length());
-        // A line that fills its last row exactly leaves the cursor waiting at the right edge; a space + \r moves
-        // it onto the next row, so it's always at row total / width.
-        if (total > 0 && total % width == 0) screen.append(" \r");
+        int row = 0, column = Style.width(prompt) % width;
+        int targetRow = 0, targetColumn = column;
+        for (int i = 0; i < buffer.length(); ) {
+            if (i == cursor) {
+                targetRow = row;
+                targetColumn = column;
+            }
+            int c = buffer.codePointAt(i);
+            i += Character.charCount(c);
+            if (c == '\n') {
+                screen.append(CLEAR_TO_END).append("\r\n").append(CONTINUATION);
+                row++;
+                column = CONTINUATION_WIDTH;
+                continue;
+            }
+            screen.appendCodePoint(c == '\t' ? ' ' : c);
+            if (++column == width) {
+                // the row is full: the terminal would wait at its edge; a space + \r moves on to the next row now
+                screen.append(" \r");
+                row++;
+                column = 0;
+            }
+        }
+        if (cursor >= buffer.length()) {
+            targetRow = row;
+            targetColumn = column;
+        }
         screen.append("\033[J");
-        int row = total / width;
 
         List<String> lines = menu != null ? menuLines() : List.of();
         for (String line : lines) screen.append("\r\n").append(line).append(CLEAR_TO_END);
         row += lines.size();
 
-        int before = promptWidth + buffer.codePointCount(0, cursor);
-        int targetRow = before / width, targetColumn = before % width;
         if (row > targetRow) screen.append("\033[").append(row - targetRow).append('A');
         screen.append('\r');
         if (targetColumn > 0) screen.append("\033[").append(targetColumn).append('C');
@@ -323,6 +360,25 @@ class LineEditor {
 
         out.print(screen);
         out.flush();
+    }
+
+    /** The pasted text, up to the end marker ESC [201~. Windows line ends (\r\n) and lone \r become \n. */
+    private String readPaste() throws IOException {
+        byte[] end = "\033[201~".getBytes(StandardCharsets.US_ASCII);
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        int matched = 0;
+        while (matched < end.length) {
+            int b = in.read();
+            if (b < 0) break;
+            if (b == end[matched]) {
+                matched++;
+                continue;
+            }
+            bytes.write(end, 0, matched); // looked like the end marker but wasn't
+            matched = b == end[0] ? 1 : 0;
+            if (matched == 0) bytes.write(b);
+        }
+        return bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n").replace('\r', '\n');
     }
 
     /**

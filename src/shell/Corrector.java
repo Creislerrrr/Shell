@@ -28,7 +28,7 @@ import java.util.stream.Stream;
  *   - everything else (rm, mv, mkdir, git, …): the fixed line is shown and runs only after another Enter
  *   - commands whose words aren't files (echo, export, kill, …): never touched
  *
- * Left alone: the subcommand of git, docker, npm, … (`git add`), names that exist, options (-x), VAR=value, quoted words or words with $ \ * ? [ ] ~user,
+ * Left alone: everything after a command that doesn't exist (a pasted line of text), the subcommand of git, docker, npm, … (`git add`), names that exist, options (-x), VAR=value, quoted words or words with $ \ * ? [ ] ~user,
  * URLs and host names, and redirection targets (`> new.txt` should create that file).
  */
 final class Corrector {
@@ -53,6 +53,8 @@ final class Corrector {
             "git", "gh", "docker", "podman", "npm", "pnpm", "yarn", "bun", "deno", "cargo", "go", "mise", "uv", "pip",
             "pip3", "dotnet", "mvn", "gradle", "kubectl", "flatpak", "snap", "apt", "brew", "omarchy", "hyprctl",
             "claude", "nmcli", "bluetoothctl", "timedatectl", "localectl", "loginctl");
+
+    private static final String NOT_A_COMMAND = "";
 
     private static final String CHANGED = "\033[1;38;2;255;92;122m", RESET = "\033[0m";
 
@@ -90,13 +92,14 @@ final class Corrector {
                 if (token.plain() && token.text().matches("[A-Za-z_][A-Za-z0-9_]*=.*")) continue; // X=1 cmd
                 command = token.text();
                 subcommandSeen = false;
+                if (!exists(command)) command = NOT_A_COMMAND; // `- A new colour…` is text, not a command
                 continue;
             }
             if (SUBCOMMANDS.contains(command) && !subcommandSeen && !token.text().startsWith("-")) {
                 subcommandSeen = true; // `git add`: "add" is git's, not a file
                 continue;
             }
-            if (NEVER.contains(command) || !fixable(token)) continue;
+            if (command.equals(NOT_A_COMMAND) || NEVER.contains(command) || !fixable(token)) continue;
 
             boolean automatic = AUTOMATIC.contains(command);
             String fixed = bestPath(token.text(), command.equals("cd") || command.equals("pushd"), automatic ? 1 : 3);
@@ -121,6 +124,13 @@ final class Corrector {
     }
 
     private record Fix(Token token, String replacement) { }
+
+    /** A builtin, an alias, a program in $PATH or a path to a program (./run.sh). */
+    private boolean exists(String command) {
+        if (shell.getBuiltins().get(command) != null || shell.getAliases().containsKey(command)) return true;
+        if (command.contains("/")) return Files.isExecutable(toPath(command));
+        return ExternalCommand.findInPath(shell, command).isPresent();
+    }
 
     /** Only plain words that could be a file name and don't exist yet. */
     private boolean fixable(Token token) {
@@ -231,10 +241,14 @@ final class Corrector {
         int i = 0, n = line.length();
         while (i < n) {
             char c = line.charAt(i);
-            if (Character.isWhitespace(c)) {
+            if (c == '\n') { // a new line = a new command, like ;
+                tokens.add(new Token(";", i, i + 1, true, false));
                 i++;
-            } else if (c == '#') {
-                break; // a comment: the rest of the line doesn't count
+            } else if (Character.isWhitespace(c)) {
+                i++;
+            } else if (c == '#') { // a comment: the rest of this line doesn't count
+                int end = line.indexOf('\n', i);
+                i = end < 0 ? n : end;
             } else if ("|;&<>".indexOf(c) >= 0) {
                 int start = i;
                 while (i < n && "|;&<>".indexOf(line.charAt(i)) >= 0) i++;
