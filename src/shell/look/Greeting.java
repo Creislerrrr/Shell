@@ -232,11 +232,11 @@ public final class Greeting {
         return fg(colour) + "━".repeat(filled) + fg(SURFACE) + "━".repeat(width - filled) + RESET;
     }
 
-    /** Round colour dots, like the colour blocks at the end of fastfetch. */
+    /** Round colour dots, like the colour blocks at the end of fastfetch: the theme's colours. */
     private static String palette() {
         StringBuilder dots = new StringBuilder();
-        for (int colour : new int[]{RED, PEACH, YELLOW, GREEN, TEAL, SKY, BLUE, MAUVE, PINK}) {
-            dots.append(fg(colour)).append(" "); //
+        for (int i : new int[]{1, 9, 3, 11, 2, 10, 6, 14, 4, 12, 5, 13}) {
+            dots.append(fg(Theme.ANSI[i])).append(" "); // \uf111 = a filled circle (Nerd Font)
         }
         return dots.append(RESET).toString();
     }

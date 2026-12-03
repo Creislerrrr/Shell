@@ -40,6 +40,24 @@ public final class Parser {
         return new StepReader(line, tokenize(line)).readAll();
     }
 
+    /**
+     * Whether the line can't be run yet because it goes on: an open quote, a \ at the end, or a | && || at the end.
+     * Enter then starts a new line instead of running it (like bash's "> " prompt).
+     */
+    public static boolean incomplete(String line) {
+        int backslashes = 0;
+        for (int i = line.length() - 1; i >= 0 && line.charAt(i) == '\\'; i--) backslashes++;
+        if (backslashes % 2 == 1) return true;
+        try {
+            List<Token> tokens = tokenize(line);
+            if (tokens.isEmpty()) return false;
+            Op last = tokens.getLast().op();
+            return last == Op.PIPE || last == Op.AND || last == Op.OR;
+        } catch (SyntaxError e) {
+            return e.getMessage().startsWith("unclosed");
+        }
+    }
+
     /** Only the words of a text, operators are ignored. Used for alias values like `ls -la --color`. */
     public static List<Word> words(String text) throws SyntaxError {
         List<Word> words = new ArrayList<>();
@@ -59,12 +77,27 @@ public final class Parser {
         while (i < line.length()) {
             char c = line.charAt(i);
 
+            if (c == '\n') { // a line break between commands works like ';' (pasted or typed after an open quote)
+                word.finishInto(tokens, i);
+                // …but not after | && || ; & or at the very start: `ls |⏎ wc` is one pipeline
+                if (!tokens.isEmpty() && tokens.getLast().word() != null) tokens.add(new Token(null, Op.SEMICOLON, i, i + 1));
+                i++;
+                continue;
+            }
             if (Character.isWhitespace(c)) {
                 word.finishInto(tokens, i);
                 i++;
                 continue;
             }
-            if (c == '#' && word.isEmpty()) break; // comment until the end of the line
+            if (c == '\\' && i + 1 < line.length() && line.charAt(i + 1) == '\n') { // \ at a line's end: continues
+                i += 2;
+                continue;
+            }
+            if (c == '#' && word.isEmpty()) { // comment until the end of the line
+                int end = line.indexOf('\n', i);
+                i = end < 0 ? line.length() : end;
+                continue;
+            }
 
             Op op = operatorAt(line, i, word.isEmpty());
             if (op != null) {

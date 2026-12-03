@@ -15,6 +15,8 @@ import java.util.List;
  */
 public class History {
     private static final int MAX_LINES = 1000;
+    /** A command can have several lines (a pasted commit message); in the file they're joined with this character. */
+    private static final char LINE_BREAK = '\u001e';
 
     private final List<String> lines = new ArrayList<>();
     private final Path file;
@@ -24,7 +26,8 @@ public class History {
         try {
             if (Files.isRegularFile(file)) {
                 List<String> saved = Files.readAllLines(file, StandardCharsets.UTF_8);
-                lines.addAll(saved.subList(Math.max(0, saved.size() - MAX_LINES), saved.size()));
+                saved.subList(Math.max(0, saved.size() - MAX_LINES), saved.size())
+                        .forEach(line -> lines.add(line.replace(LINE_BREAK, '\n')));
             }
         } catch (IOException e) {
             // no history then — not worth stopping the shell for
@@ -39,7 +42,7 @@ public class History {
         lines.add(line);
         if (lines.size() > MAX_LINES) lines.removeFirst();
         try {
-            Files.writeString(file, line + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            Files.writeString(file, line.replace('\n', LINE_BREAK) + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException ignored) { }
     }
 
